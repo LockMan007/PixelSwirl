@@ -18,3 +18,6 @@ Even though the name says it stays under 16gb vram, the GUI adds options to adju
 <br> meaning, if you have it set to 100 messages, then on the 101th message, it removes message 1 and keeps 2-101 messages.
 <br> The reason for this OPTIONAL option, is so that you avoid the conversation from abruptly ending because of running out of VRAM.
 <br> I believe it is better to simply lose history than to force it to end, but the choice is yours and you can always end chats at any time regardless.
+
+
+NOTE: I think I have it set to custom settings by default, so you should change them to defaults, which i believe on some are 0.0
