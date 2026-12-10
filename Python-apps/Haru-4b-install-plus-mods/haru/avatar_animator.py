@@ -140,7 +140,7 @@ INJECTED_AVATAR_SCRIPT = """
 
     if (!pair) {
       img.removeAttribute("src");
-      if (statusEl) statusEl.textContent = "No *1 + *2 avatar pair found in /avatars/";
+      if (statusEl) statusEl.textContent = "No pair";
       return;
     }
 
@@ -211,8 +211,8 @@ INJECTED_AVATAR_SCRIPT = """
     if (/^\d+:\d+(\.\d+)?$/.test(t)) return true;
     if (/^10\s*ms\s*→\s*\d+\s*ms$/i.test(t)) return true;
     if (/^Since refresh:/i.test(t)) return true;
-    if (/^default\s*\[(idle|mouth open|mouth closed)\]/i.test(t)) return true;
-    if (/^(2-Frame Talking Avatar|Avatar Pair|Flap speed:|Sync hold:|Rescan \/avatars\/|Test Flap|Stop Flap)$/i.test(t)) return true;
+    if (/\[(idle|mouth open|mouth closed)\]/i.test(t)) return true;
+    if (/^(2-Frame Talking Avatar|Avatar Pair|Flap speed:|Sync hold:|Rescan \/avatars\/|Test Flap|Stop Flap|Refresh|Refresh chat|End conversation|Connected \(WebSocket\)|Haru)$/i.test(t)) return true;
     return false;
   }
 
@@ -241,6 +241,90 @@ INJECTED_AVATAR_SCRIPT = """
     }
     const holdMs = clampSyncHoldMs(state.sync_hold_ms);
     setTalkingState((now - lastTranscriptSpeechTime) < holdMs);
+  }
+
+  function positionHaruIndicatorBesideWs() {
+    if (!document.body) return;
+    const panel = document.getElementById("haru-avatar-animator-panel");
+    const allEls = Array.from(document.querySelectorAll("span, div, p, canvas, img"));
+
+    const wsEl = allEls.find(el => {
+      if (panel && panel.contains(el)) return false;
+      if (el.id === "haru-top-status-badge") return false;
+      const txt = (el.textContent || "").trim();
+      return txt === "Connected (WebSocket)" && el.children.length <= 2;
+    });
+    if (!wsEl) return;
+
+    let badge = document.getElementById("haru-top-status-badge");
+    if (!badge) {
+      // Find any orb/indicator near a top-area "Haru" label so we can reuse its color/style
+      const haruTextEl = allEls.find(el => {
+        if (panel && panel.contains(el)) return false;
+        const txt = (el.textContent || "").trim();
+        if (txt !== "Haru" || el.children.length > 2) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.top < 220;
+      });
+
+      let orbColor = "#f97316";
+      if (haruTextEl && haruTextEl.parentElement) {
+        const siblings = Array.from(haruTextEl.parentElement.querySelectorAll("*"));
+        for (const s of siblings) {
+          if (s === haruTextEl) continue;
+          const sr = s.getBoundingClientRect();
+          if (sr.width >= 8 && sr.width <= 60 && sr.height >= 8 && sr.height <= 60) {
+            const cs = window.getComputedStyle(s);
+            if (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") {
+              orbColor = cs.backgroundColor;
+              break;
+            }
+          }
+        }
+      }
+
+      badge = document.createElement("div");
+      badge.id = "haru-top-status-badge";
+      badge.innerHTML =
+        '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;' +
+        'background:radial-gradient(circle at 35% 35%, #fdba74, ' + orbColor + ' 70%, #c2410c);' +
+        'box-shadow:0 0 6px rgba(249,115,22,0.45);flex-shrink:0;"></span>' +
+        '<span style="font-size:13px;font-weight:500;color:#222;">Haru</span>';
+      document.body.appendChild(badge);
+    }
+
+    const wsRect = wsEl.getBoundingClientRect();
+    const badgeRect = badge.getBoundingClientRect();
+    const badgeW = badgeRect.width || 62;
+    const badgeH = badgeRect.height || 20;
+
+    let leftX = Math.round(wsRect.right + 16);
+    if (panel) {
+      const panelRect = panel.getBoundingClientRect();
+      const maxLeft = Math.floor(panelRect.left - badgeW - 10);
+      if (maxLeft > 8) {
+        leftX = Math.min(leftX, maxLeft);
+      }
+    }
+    leftX = Math.max(8, Math.min(leftX, window.innerWidth - badgeW - 8));
+    const topY = Math.max(8, Math.round(wsRect.top + (wsRect.height / 2) - (badgeH / 2)));
+
+    badge.style.cssText =
+      "position:fixed;" +
+      "top:" + topY + "px;" +
+      "left:" + leftX + "px;" +
+      "display:inline-flex;align-items:center;gap:6px;" +
+      "margin:0;padding:2px 6px;z-index:9998;white-space:nowrap;pointer-events:none;";
+  }
+
+  function compactTopButtons() {
+    const buttons = Array.from(document.querySelectorAll("button"));
+    for (const btn of buttons) {
+      if (btn.id && btn.id.startsWith("haru-avatar-")) continue;
+      if (btn.textContent && btn.textContent.trim() === "Refresh chat") {
+        btn.textContent = "Refresh";
+      }
+    }
   }
 
   function syncControlsFromState() {
@@ -296,126 +380,123 @@ INJECTED_AVATAR_SCRIPT = """
     } catch (e) {}
   }
 
-  function findMountTarget() {
-    const headings = Array.from(document.querySelectorAll("h1, h2, h3, div, p, span"));
-    const settingsHeader = headings.find(el => el.textContent && el.textContent.trim() === "Settings");
-    if (settingsHeader) {
-      const card = settingsHeader.closest("section, div");
-      if (card) return card;
-    }
-    return document.body;
-  }
-
   function injectAvatarPanel() {
-    if (document.getElementById("haru-avatar-animator-panel")) return;
-    const mountTarget = findMountTarget();
-    if (!mountTarget) return;
+    compactTopButtons();
+    if (!document.getElementById("haru-avatar-animator-panel") && document.body) {
+      const initialFlap = clampFlapMs(state.flap_ms);
+      const initialHold = clampSyncHoldMs(state.sync_hold_ms);
 
-    const initialFlap = clampFlapMs(state.flap_ms);
-    const initialHold = clampSyncHoldMs(state.sync_hold_ms);
+      const panel = document.createElement("div");
+      panel.id = "haru-avatar-animator-panel";
+      panel.style.cssText =
+        "position:fixed;top:12px;right:18px;width:392px;max-width:calc(100vw - 24px);" +
+        "padding:10px 12px;border:1px solid #d4d4d8;border-radius:12px;" +
+        "background:rgba(255,255,255,0.97);color:#111;font-family:inherit;" +
+        "box-shadow:0 2px 10px rgba(0,0,0,0.06);z-index:9999;";
 
-    const panel = document.createElement("div");
-    panel.id = "haru-avatar-animator-panel";
-    panel.style.cssText = "margin:16px auto;max-width:780px;padding:14px 16px;border:1px solid #d4d4d8;border-radius:12px;background:#fafafa;color:#111;font-family:inherit;";
-    panel.innerHTML =
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
-        '<span style="font-weight:600;font-size:14px;">2-Frame Talking Avatar</span>' +
-        '<div style="display:flex;gap:6px;">' +
-          '<button id="haru-avatar-test" type="button" style="padding:3px 9px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#111;font-size:12px;cursor:pointer;">Test Flap</button>' +
-          '<button id="haru-avatar-rescan" type="button" style="padding:3px 9px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#111;font-size:12px;cursor:pointer;">Rescan /avatars/</button>' +
-        '</div>' +
-      '</div>' +
-      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">' +
-        '<div style="width:110px;height:110px;border:1px solid #d4d4d8;border-radius:10px;overflow:hidden;background:#111;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
-          '<img id="haru-avatar-img" alt="Avatar preview" style="max-width:100%;max-height:100%;object-fit:contain;display:block;">' +
-        '</div>' +
-        '<div style="flex:1;min-width:190px;">' +
-          '<label for="haru-avatar-select" style="display:block;font-size:12px;color:#555;margin-bottom:4px;">Avatar Pair (*1 &amp; *2)</label>' +
-          '<select id="haru-avatar-select" style="width:100%;padding:6px 8px;border:1px solid #ccc;border-radius:8px;font-size:13px;background:#fff;color:#111;margin-bottom:10px;"></select>' +
-          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
-            '<label for="haru-avatar-speed" style="font-size:12px;color:#555;min-width:68px;white-space:nowrap;">Flap speed:</label>' +
-            '<input id="haru-avatar-speed" type="range" min="60" max="400" step="10" value="' + initialFlap + '" style="flex:1;accent-color:#111;">' +
-            '<span id="haru-avatar-speed-val" style="font-size:12px;color:#333;min-width:58px;text-align:right;font-variant-numeric:tabular-nums;">' + initialFlap + ' ms</span>' +
-          '</div>' +
-          '<div style="display:flex;align-items:center;gap:8px;">' +
-            '<label for="haru-avatar-sync" style="font-size:12px;color:#555;min-width:68px;white-space:nowrap;">Sync hold:</label>' +
-            '<input id="haru-avatar-sync" type="range" min="100" max="1500" step="25" value="' + initialHold + '" style="flex:1;accent-color:#111;">' +
-            '<span id="haru-avatar-sync-val" style="font-size:12px;color:#333;min-width:58px;text-align:right;font-variant-numeric:tabular-nums;">' + initialHold + ' ms</span>' +
+      panel.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+          '<span style="font-weight:600;font-size:13px;">2-Frame Talking Avatar</span>' +
+          '<div style="display:flex;gap:6px;">' +
+            '<button id="haru-avatar-test" type="button" style="padding:2px 8px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#111;font-size:11px;cursor:pointer;">Test Flap</button>' +
+            '<button id="haru-avatar-rescan" type="button" style="padding:2px 8px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#111;font-size:11px;cursor:pointer;">Rescan /avatars/</button>' +
           '</div>' +
         '</div>' +
-      '</div>' +
-      '<div id="haru-avatar-status" style="font-size:12px;color:#666;">Idle (frame 1)</div>';
+        '<div style="display:flex;align-items:center;gap:10px;">' +
+          '<div style="width:94px;height:94px;border:1px solid #d4d4d8;border-radius:8px;overflow:hidden;background:#111;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+            '<img id="haru-avatar-img" alt="Avatar preview" style="max-width:100%;max-height:100%;object-fit:contain;display:block;">' +
+          '</div>' +
+          '<div style="flex:1;min-width:160px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px;">' +
+              '<label for="haru-avatar-select" style="font-size:11px;color:#555;">Avatar Pair (*1 &amp; *2)</label>' +
+              '<span id="haru-avatar-status" style="font-size:11px;color:#555;white-space:nowrap;">[idle]</span>' +
+            '</div>' +
+            '<select id="haru-avatar-select" style="width:100%;padding:4px 6px;border:1px solid #ccc;border-radius:6px;font-size:12px;background:#fff;color:#111;margin-bottom:7px;"></select>' +
+            '<div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;">' +
+              '<label for="haru-avatar-speed" style="font-size:11px;color:#555;min-width:56px;white-space:nowrap;">Flap speed:</label>' +
+              '<input id="haru-avatar-speed" type="range" min="60" max="400" step="10" value="' + initialFlap + '" style="flex:1;accent-color:#111;height:14px;">' +
+              '<span id="haru-avatar-speed-val" style="font-size:11px;color:#333;min-width:46px;text-align:right;font-variant-numeric:tabular-nums;">' + initialFlap + ' ms</span>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:6px;">' +
+              '<label for="haru-avatar-sync" style="font-size:11px;color:#555;min-width:56px;white-space:nowrap;">Sync hold:</label>' +
+              '<input id="haru-avatar-sync" type="range" min="100" max="1500" step="25" value="' + initialHold + '" style="flex:1;accent-color:#111;height:14px;">' +
+              '<span id="haru-avatar-sync-val" style="font-size:11px;color:#333;min-width:46px;text-align:right;font-variant-numeric:tabular-nums;">' + initialHold + ' ms</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
 
-    mountTarget.appendChild(panel);
+      document.body.appendChild(panel);
 
-    const selectEl = document.getElementById("haru-avatar-select");
-    const speedEl = document.getElementById("haru-avatar-speed");
-    const speedValEl = document.getElementById("haru-avatar-speed-val");
-    const syncEl = document.getElementById("haru-avatar-sync");
-    const syncValEl = document.getElementById("haru-avatar-sync-val");
-    const testBtn = document.getElementById("haru-avatar-test");
-    const rescanBtn = document.getElementById("haru-avatar-rescan");
+      const selectEl = document.getElementById("haru-avatar-select");
+      const speedEl = document.getElementById("haru-avatar-speed");
+      const speedValEl = document.getElementById("haru-avatar-speed-val");
+      const syncEl = document.getElementById("haru-avatar-sync");
+      const syncValEl = document.getElementById("haru-avatar-sync-val");
+      const testBtn = document.getElementById("haru-avatar-test");
+      const rescanBtn = document.getElementById("haru-avatar-rescan");
 
-    selectEl.addEventListener("change", () => {
-      pushAvatarSettings({
-        selected_frame1: selectEl.value,
-        flap_ms: state.flap_ms,
-        sync_hold_ms: state.sync_hold_ms,
+      selectEl.addEventListener("change", () => {
+        pushAvatarSettings({
+          selected_frame1: selectEl.value,
+          flap_ms: state.flap_ms,
+          sync_hold_ms: state.sync_hold_ms,
+        });
+        stopFlapLoop();
+        refreshAnimationState();
       });
-      stopFlapLoop();
-      refreshAnimationState();
-    });
 
-    speedEl.addEventListener("input", () => {
-      const ms = clampFlapMs(speedEl.value);
-      speedValEl.textContent = ms + " ms";
-      saveLocalState({
-        selected_frame1: state.selected_frame1,
-        flap_ms: ms,
-        sync_hold_ms: state.sync_hold_ms,
+      speedEl.addEventListener("input", () => {
+        const ms = clampFlapMs(speedEl.value);
+        speedValEl.textContent = ms + " ms";
+        saveLocalState({
+          selected_frame1: state.selected_frame1,
+          flap_ms: ms,
+          sync_hold_ms: state.sync_hold_ms,
+        });
+        if (isTalking || testFlapping) startFlapLoop();
       });
-      if (isTalking || testFlapping) startFlapLoop();
-    });
 
-    speedEl.addEventListener("change", () => {
-      const ms = clampFlapMs(speedEl.value);
-      pushAvatarSettings({
-        selected_frame1: state.selected_frame1,
-        flap_ms: ms,
-        sync_hold_ms: state.sync_hold_ms,
+      speedEl.addEventListener("change", () => {
+        const ms = clampFlapMs(speedEl.value);
+        pushAvatarSettings({
+          selected_frame1: state.selected_frame1,
+          flap_ms: ms,
+          sync_hold_ms: state.sync_hold_ms,
+        });
       });
-    });
 
-    syncEl.addEventListener("input", () => {
-      const holdMs = clampSyncHoldMs(syncEl.value);
-      syncValEl.textContent = holdMs + " ms";
-      saveLocalState({
-        selected_frame1: state.selected_frame1,
-        flap_ms: state.flap_ms,
-        sync_hold_ms: holdMs,
+      syncEl.addEventListener("input", () => {
+        const holdMs = clampSyncHoldMs(syncEl.value);
+        syncValEl.textContent = holdMs + " ms";
+        saveLocalState({
+          selected_frame1: state.selected_frame1,
+          flap_ms: state.flap_ms,
+          sync_hold_ms: holdMs,
+        });
       });
-    });
 
-    syncEl.addEventListener("change", () => {
-      const holdMs = clampSyncHoldMs(syncEl.value);
-      pushAvatarSettings({
-        selected_frame1: state.selected_frame1,
-        flap_ms: state.flap_ms,
-        sync_hold_ms: holdMs,
+      syncEl.addEventListener("change", () => {
+        const holdMs = clampSyncHoldMs(syncEl.value);
+        pushAvatarSettings({
+          selected_frame1: state.selected_frame1,
+          flap_ms: state.flap_ms,
+          sync_hold_ms: holdMs,
+        });
       });
-    });
 
-    testBtn.addEventListener("click", () => {
-      testFlapping = !testFlapping;
-      testBtn.textContent = testFlapping ? "Stop Flap" : "Test Flap";
-      refreshAnimationState();
-    });
+      testBtn.addEventListener("click", () => {
+        testFlapping = !testFlapping;
+        testBtn.textContent = testFlapping ? "Stop Flap" : "Test Flap";
+        refreshAnimationState();
+      });
 
-    rescanBtn.addEventListener("click", () => {
+      rescanBtn.addEventListener("click", () => {
+        refreshAvatarList();
+      });
+
       refreshAvatarList();
-    });
-
-    refreshAvatarList();
+    }
+    positionHaruIndicatorBesideWs();
   }
 
   const observer = new MutationObserver(() => {
@@ -424,6 +505,9 @@ INJECTED_AVATAR_SCRIPT = """
   observer.observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener("DOMContentLoaded", () => {
     injectAvatarPanel();
+  });
+  window.addEventListener("resize", () => {
+    positionHaruIndicatorBesideWs();
   });
   setInterval(pollTranscriptSpeaking, 60);
 })();
