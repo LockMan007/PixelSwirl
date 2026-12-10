@@ -3,6 +3,10 @@ WORK IN PROGRESS.
 - This app is possibly still inaccurate in some ways and may have issues.
 - All data must be manually entered. It does not detect anything from the game.
 
+2026-12-10 New SEPARATE app to inspect previous runs, so you can remove ones you don't want.
+<img width="852" height="582" alt="image" src="https://github.com/user-attachments/assets/74d090eb-b9bc-4db2-b02f-0e64c37ce490" />
+
+
 2026-09-23 update v7.3.4.3
 - Added 2 new (blue) progress bars. One for total time left of 7 days and one for hours/minutes left for the current day.
 - Also made a variable and moved the version to the top, but it may go away later if I use AI to modify my code.
