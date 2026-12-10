@@ -20,4 +20,4 @@ Even though the name says it stays under 16gb vram, the GUI adds options to adju
 <br> I believe it is better to simply lose history than to force it to end, but the choice is yours and you can always end chats at any time regardless.
 
 
-NOTE: I think I have it set to custom settings by default, so you should change them to defaults, which i believe on some are 0.0
+NOTE: I set to default settings by default, so change them if you want.
