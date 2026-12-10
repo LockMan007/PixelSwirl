@@ -1,14 +1,31 @@
 import os
 import sys
+from pathlib import Path
+
+base_dir = os.path.dirname(os.path.abspath(__file__))
+inner_haru = os.path.join(base_dir, "haru")
+sys.path = [p for p in sys.path if os.path.abspath(p) != base_dir]
+sys.path.insert(0, inner_haru)
+
+import torch
+from aiohttp import web
+from haru.session import DuplexSession
+from haru.server import DemoServer, main
+
+sys.path.insert(0, base_dir)
+from avatar_animator import install_avatar_animator
+sys.path.remove(base_dir)
+
+install_avatar_animator(Path(base_dir))
 
 # ==============================================================================
 #  DEFAULT USER SETTINGS (Also adjustable live inside the Web GUI Settings!)
 # ==============================================================================
-DEFAULT_EOP_BIAS = 1.0        # Default in original Haru: 0.0 (1.0 = max eager to start talking)
-DEFAULT_PAD_BIAS = -0.8       # Default in original Haru: 0.0 (-0.8 = long stories/monologues)
-DEFAULT_MAX_HISTORY = 3000    # Default in original Haru: 27000 (3000 = ~6.7 min rolling window for 16GB VRAM)
-DEFAULT_REFRESH_MINS = 20     # 0 = Off, 1-60 = Auto-refresh state every X mins for 24/7 clarity
-DEFAULT_SPEAK_FIRST = True    # True = Immediately starts talking on connect and after each refresh
+DEFAULT_EOP_BIAS = 0.0        # Default in original Haru: 0.0 (1.0 = max eager to start talking)
+DEFAULT_PAD_BIAS = 0.0       # Default in original Haru: 0.0 (-0.8 = long stories/monologues)
+DEFAULT_MAX_HISTORY = 27000    # Default in original Haru: 27000 (3000 = ~6.7 min rolling window for 16GB VRAM)
+DEFAULT_REFRESH_MINS = 0     # 0 = Off, 1-60 = Auto-refresh state every X mins for 24/7 clarity
+DEFAULT_SPEAK_FIRST = False    # True = Immediately starts talking on connect and after each refresh
 
 # ==============================================================================
 #  INTERNAL LAUNCHER & WEB GUI INJECTION (No need to edit below this line)
