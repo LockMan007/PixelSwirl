@@ -8,7 +8,7 @@ from datetime import datetime, date, time, timedelta
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-APP_VERSION = "0.3.4"
+APP_VERSION = "0.3.5"
 # Anchor all file paths to the script's actual directory
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, "medications.ini")
@@ -72,22 +72,22 @@ class ToolTip:
     def show_tip(self, event=None):
         if self.tip_window or not self.text:
             return
-        
+
         x = self.widget.winfo_rootx() + 20
         y = self.widget.winfo_rooty() + self.widget.winfo_height() + 5
 
         self.tip_window = tw = tk.Toplevel(self.widget)
         tw.wm_overrideredirect(True)
         tw.wm_geometry(f"+{x}+{y}")
-        
+
         border_frame = tk.Frame(tw, background="black", padx=1, pady=1)
         border_frame.pack()
 
         label = tk.Label(
-            border_frame, 
-            text=self.text, 
+            border_frame,
+            text=self.text,
             justify=tk.LEFT,
-            background="#ffffe0", 
+            background="#ffffe0",
             foreground="black",
             font=("Arial", 8, "normal")
         )
@@ -113,6 +113,7 @@ class MedTrackerApp:
         # Element Visibility Settings Variables
         self.show_name_var = tk.BooleanVar(value=True)
         self.show_pill_var = tk.BooleanVar(value=True)
+        self.show_rx_var = tk.BooleanVar(value=True)
         self.show_days_remaining_var = tk.BooleanVar(value=True)
         self.show_quantity_remaining_var = tk.BooleanVar(value=True)
         self.show_taken_per_day_var = tk.BooleanVar(value=True)
@@ -127,7 +128,7 @@ class MedTrackerApp:
         self.load_settings()
         self.load_config()
         self.process_daily_deductions()
-        
+
         saved_geo = self.settings_config.get("SYSTEM", "window_geometry", fallback="980x780")
         try:
             self.root.geometry(saved_geo)
@@ -142,18 +143,17 @@ class MedTrackerApp:
         main_container = ttk.Frame(self.root)
         main_container.pack(fill="both", expand=True)
 
-        # Toggle Button
-        self.is_panel_visible = True
+        # Toggle Button (collapsed by default on launch)
+        self.is_panel_visible = False
         self.btn_toggle_panel = ttk.Button(
-            main_container, 
-            text="▲ Collapse Add / Update Section", 
+            main_container,
+            text="▼ Expand Add / Update Section",
             command=self.toggle_input_panel
         )
         self.btn_toggle_panel.pack(fill="x", padx=10, pady=(5, 0))
 
-        # Main Input Panel (Collapsible Container)
+        # Main Input Panel (Collapsible Container - unpacked until expanded)
         self.input_frame = ttk.Frame(main_container, padding=5)
-        self.input_frame.pack(fill="x", padx=10, pady=5)
 
         # Left Sub-Frame: Add/Update Medication + Refill Controls
         left_main_box = ttk.LabelFrame(self.input_frame, text=" Add / Update Medication ", padding=8)
@@ -181,7 +181,7 @@ class MedTrackerApp:
         self.entry_daily.grid(row=3, column=1, sticky="w", padx=2, pady=2)
 
         ttk.Label(left_col, text="Refills Left:").grid(row=4, column=0, sticky="w", padx=2, pady=2)
-        
+
         refills_container = ttk.Frame(left_col)
         refills_container.grid(row=4, column=1, sticky="w", padx=2, pady=2)
 
@@ -203,8 +203,12 @@ class MedTrackerApp:
         )
         self.radio_unk.pack(side="left")
 
+        ttk.Label(left_col, text="RX-#:").grid(row=5, column=0, sticky="w", padx=2, pady=2)
+        self.entry_rx = ttk.Entry(left_col, width=18)
+        self.entry_rx.grid(row=5, column=1, sticky="w", padx=2, pady=2)
+
         btn_box_left = ttk.Frame(left_col)
-        btn_box_left.grid(row=5, column=0, columnspan=2, pady=(8, 0), sticky="w")
+        btn_box_left.grid(row=6, column=0, columnspan=2, pady=(8, 0), sticky="w")
 
         self.btn_save = ttk.Button(btn_box_left, text="Save New Medication", command=self.save_medication)
         self.btn_save.pack(side="left", padx=(0, 4))
@@ -265,16 +269,16 @@ class MedTrackerApp:
         # Phone Number Entry
         phone_frame = ttk.Frame(pharmacy_box)
         phone_frame.grid(row=10, column=0, columnspan=3, sticky="w", pady=(2, 0))
-        
+
         ttk.Label(phone_frame, text="Phone:").pack(side="left", padx=(0, 2))
         self.entry_phone = ttk.Entry(phone_frame, width=16)
         self.entry_phone.pack(side="left")
 
         # Status Label
         self.lbl_status = tk.Label(
-            main_container, 
-            text="", 
-            fg="blue", 
+            main_container,
+            text="",
+            fg="blue",
             font=("Arial", 9, "bold"),
             cursor="hand2",
             anchor="w"
@@ -312,7 +316,7 @@ class MedTrackerApp:
 
         # Pharmacy Closing Countdown Widget
         ttk.Label(right_panel, text="Pharmacy Closes in:", font=("Arial", 9, "bold")).pack(anchor="w")
-        
+
         self.lbl_closing_time = tk.Label(right_panel, text="Closed", font=("Arial", 9, "normal"), fg="black", anchor="w")
         self.lbl_closing_time.pack(anchor="w", pady=(0, 4))
 
@@ -320,8 +324,8 @@ class MedTrackerApp:
         self.lbl_phone_display.pack(anchor="w", pady=(0, 2))
 
         chk_phone = ttk.Checkbutton(
-            right_panel, 
-            text="Include phone in message", 
+            right_panel,
+            text="Include phone in message",
             variable=self.include_phone_var,
             command=self.on_setting_changed
         )
@@ -330,13 +334,13 @@ class MedTrackerApp:
         ttk.Separator(right_panel, orient="horizontal").pack(fill="x", pady=5)
 
         ttk.Label(right_panel, text="Text Message Generator:", font=("Arial", 9, "bold")).pack(anchor="w", pady=(0, 2))
-        
+
         self.txt_global_message = tk.Text(right_panel, width=32, height=12, font=("Arial", 9), wrap="word")
         self.txt_global_message.pack(fill="both", expand=True)
 
         chk_days = ttk.Checkbutton(
-            right_panel, 
-            text="Include days left in text message generator", 
+            right_panel,
+            text="Include days left in text message generator",
             variable=self.include_days_left_var,
             command=self.on_setting_changed
         )
@@ -361,6 +365,7 @@ class MedTrackerApp:
 
         self.show_name_var.set(self.settings_config.getboolean("VISIBILITY", "show_name", fallback=True))
         self.show_pill_var.set(self.settings_config.getboolean("VISIBILITY", "show_pill", fallback=True))
+        self.show_rx_var.set(self.settings_config.getboolean("VISIBILITY", "show_rx", fallback=True))
         self.show_days_remaining_var.set(self.settings_config.getboolean("VISIBILITY", "show_days_remaining", fallback=True))
         self.show_quantity_remaining_var.set(self.settings_config.getboolean("VISIBILITY", "show_quantity_remaining", fallback=True))
         self.show_taken_per_day_var.set(self.settings_config.getboolean("VISIBILITY", "show_taken_per_day", fallback=True))
@@ -375,6 +380,7 @@ class MedTrackerApp:
     def save_settings(self):
         self.settings_config.set("VISIBILITY", "show_name", str(self.show_name_var.get()))
         self.settings_config.set("VISIBILITY", "show_pill", str(self.show_pill_var.get()))
+        self.settings_config.set("VISIBILITY", "show_rx", str(self.show_rx_var.get()))
         self.settings_config.set("VISIBILITY", "show_days_remaining", str(self.show_days_remaining_var.get()))
         self.settings_config.set("VISIBILITY", "show_quantity_remaining", str(self.show_quantity_remaining_var.get()))
         self.settings_config.set("VISIBILITY", "show_taken_per_day", str(self.show_taken_per_day_var.get()))
@@ -398,7 +404,7 @@ class MedTrackerApp:
 
     def create_menu(self):
         menubar = tk.Menu(self.root)
-        
+
         file_menu = tk.Menu(menubar, tearoff=0)
         file_menu.add_command(label="Save All", command=self.save_all)
         file_menu.add_command(label="Open _ini_ File", command=self.open_ini_file)
@@ -408,15 +414,16 @@ class MedTrackerApp:
 
         # Settings Menu
         settings_menu = tk.Menu(menubar, tearoff=0)
-        
+
         show_hide_menu = tk.Menu(settings_menu, tearoff=0)
         show_hide_menu.add_checkbutton(label="Name", variable=self.show_name_var, command=self.on_setting_changed)
         show_hide_menu.add_checkbutton(label="Pill", variable=self.show_pill_var, command=self.on_setting_changed)
+        show_hide_menu.add_checkbutton(label="RX-#", variable=self.show_rx_var, command=self.on_setting_changed)
         show_hide_menu.add_checkbutton(label="Days Remaining", variable=self.show_days_remaining_var, command=self.on_setting_changed)
         show_hide_menu.add_checkbutton(label="Quantity Remaining", variable=self.show_quantity_remaining_var, command=self.on_setting_changed)
         show_hide_menu.add_checkbutton(label="Taken Per Day", variable=self.show_taken_per_day_var, command=self.on_setting_changed)
         show_hide_menu.add_checkbutton(label="Refills Left", variable=self.show_refills_left_var, command=self.on_setting_changed)
-        
+
         settings_menu.add_cascade(label="Show / Hide Elements", menu=show_hide_menu)
         settings_menu.add_separator()
         settings_menu.add_checkbutton(label="Censor Username", variable=self.censor_username_var, command=self.on_setting_changed)
@@ -433,7 +440,6 @@ class MedTrackerApp:
         self.root.config(menu=menubar)
 
     def save_all(self):
-        # Save Pharmacy fields actively typed into UI to config
         if not self.config.has_section("PHARMACY"):
             self.config.add_section("PHARMACY")
 
@@ -443,7 +449,6 @@ class MedTrackerApp:
 
         self.config.set("PHARMACY", "phone", self.entry_phone.get().strip())
 
-        # Write out configuration files
         self.save_config()
         self.save_settings()
 
@@ -470,10 +475,10 @@ class MedTrackerApp:
         year = date.today().strftime("%Y")
         refill_filename = os.path.join(BASE_DIR, f"Refills-{year}.txt")
         file_exists = os.path.exists(refill_filename)
-        
+
         today_str = date.today().strftime(DISPLAY_DATE_FORMAT)
         log_line = f"{today_str} - {person}, {pill}, {refill_amount}, {refills_left}\n"
-        
+
         with open(refill_filename, "a", encoding="utf-8") as f:
             if not file_exists:
                 f.write("Refills were added on these dates\n")
@@ -507,14 +512,14 @@ class MedTrackerApp:
     def load_pharmacy_fields(self):
         if not self.config.has_section("PHARMACY"):
             return
-        
+
         for day in DAYS:
             o_val = self.config.get("PHARMACY", f"{day}_open", fallback="")
             c_val = self.config.get("PHARMACY", f"{day}_close", fallback="")
-            
+
             self.day_entries[day][0].delete(0, tk.END)
             self.day_entries[day][0].insert(0, o_val)
-            
+
             self.day_entries[day][1].delete(0, tk.END)
             self.day_entries[day][1].insert(0, c_val)
 
@@ -570,8 +575,7 @@ class MedTrackerApp:
             minutes = (seconds % 3600) // 60
 
             time_text = f"{hours} hour{'s' if hours != 1 else ''} {minutes} minute{'s' if minutes != 1 else ''}"
-            
-            # Red text if 1 hour or less remaining
+
             if seconds <= 3600:
                 self.lbl_closing_time.config(text=time_text, fg="red", font=("Arial", 9, "bold"))
             else:
@@ -612,7 +616,7 @@ class MedTrackerApp:
     def open_ini_file(self):
         if not os.path.exists(CONFIG_FILE):
             self.save_config()
-        
+
         if sys.platform == "win32":
             os.startfile(CONFIG_FILE)
         elif sys.platform == "darwin":
@@ -625,7 +629,7 @@ class MedTrackerApp:
         dlg.title("About Medication Stock Tracker")
         dlg.geometry("520x160")
         dlg.resizable(False, False)
-        
+
         ttk.Label(dlg, text=f"Medication Stock Tracker v{APP_VERSION}", font=("Arial", 11, "bold")).pack(pady=(15, 5))
         ttk.Label(dlg, text="Repository / Source Code:").pack()
 
@@ -649,7 +653,7 @@ class MedTrackerApp:
     def load_config(self):
         if os.path.exists(CONFIG_FILE):
             self.config.read(CONFIG_FILE)
-        
+
         if not self.config.has_section("SYSTEM"):
             self.config.add_section("SYSTEM")
             self.config.set("SYSTEM", "last_updated", date.today().strftime(DATE_FORMAT))
@@ -665,7 +669,7 @@ class MedTrackerApp:
             parsed_date = datetime.strptime(last_updated_raw, DATE_FORMAT).strftime(DISPLAY_DATE_FORMAT)
         except ValueError:
             parsed_date = last_updated_raw
-            
+
         self.root.title(f"Medication Stock Tracker -- Version {APP_VERSION} -- {parsed_date}")
 
     def process_daily_deductions(self):
@@ -684,7 +688,7 @@ class MedTrackerApp:
                     continue
                 qty = int(self.config.get(section, "Quantity", fallback="0"))
                 daily = int(self.config.get(section, "Daily", fallback="0"))
-                
+
                 new_qty = qty - (daily * days_passed)
                 self.config.set(section, "Quantity", str(new_qty))
 
@@ -701,7 +705,7 @@ class MedTrackerApp:
     def on_input_change(self, event=None):
         if not self.selected_section:
             return
-        
+
         current_p, current_m = self.selected_section.split(" - ", 1)
         entered_p = self.entry_person.get().strip()
         entered_m = self.entry_pill.get().strip()
@@ -711,9 +715,9 @@ class MedTrackerApp:
         else:
             self.btn_save.config(text="Update Medication")
 
-    def select_medication(self, person, pill, qty, daily, default_refill, refills_left):
+    def select_medication(self, person, pill, qty, daily, default_refill, refills_left, rx_num=""):
         self.selected_section = f"{person} - {pill}"
-        
+
         self.entry_person.delete(0, tk.END)
         self.entry_person.insert(0, person)
 
@@ -737,6 +741,9 @@ class MedTrackerApp:
             self.entry_refills_left.delete(0, tk.END)
             self.entry_refills_left.insert(0, refills_str)
 
+        self.entry_rx.delete(0, tk.END)
+        self.entry_rx.insert(0, str(rx_num))
+
         self.entry_add_refill.delete(0, tk.END)
         self.entry_add_refill.insert(0, str(default_refill))
 
@@ -749,7 +756,7 @@ class MedTrackerApp:
     def reset_form(self, keep_person=False):
         person_name = self.entry_person.get() if keep_person else ""
         self.selected_section = None
-        
+
         self.entry_person.delete(0, tk.END)
         if keep_person:
             self.entry_person.insert(0, person_name)
@@ -757,7 +764,8 @@ class MedTrackerApp:
         self.entry_pill.delete(0, tk.END)
         self.entry_quantity.delete(0, tk.END)
         self.entry_daily.delete(0, tk.END)
-        
+        self.entry_rx.delete(0, tk.END)
+
         self.refill_type_var.set("NUMERIC")
         self.entry_refills_left.config(state="normal")
         self.entry_refills_left.delete(0, tk.END)
@@ -783,6 +791,7 @@ class MedTrackerApp:
         pill = self.entry_pill.get().strip()
         qty = self.entry_quantity.get().strip()
         daily = self.entry_daily.get().strip()
+        rx_num = self.entry_rx.get().strip()
         refills_left = self.get_selected_refills_value()
 
         if not person or not pill or not self.is_valid_int(qty) or not self.is_valid_int(daily) or refills_left is None:
@@ -794,9 +803,12 @@ class MedTrackerApp:
 
         if self.selected_section and self.selected_section != new_section_name:
             def_ref = self.config.get(self.selected_section, "DefaultRefill", fallback="0")
+            prev_rx = self.config.get(self.selected_section, "RxNumber", fallback="")
             self.config.remove_section(self.selected_section)
             self.config.add_section(new_section_name)
             self.config.set(new_section_name, "DefaultRefill", def_ref)
+            if not rx_num and prev_rx:
+                rx_num = prev_rx
             is_update = True
         elif self.config.has_section(new_section_name):
             is_update = True
@@ -806,15 +818,17 @@ class MedTrackerApp:
         self.config.set(new_section_name, "Quantity", qty)
         self.config.set(new_section_name, "Daily", daily)
         self.config.set(new_section_name, "RefillsLeft", refills_left)
-        
+        self.config.set(new_section_name, "RxNumber", rx_num)
+
         today_str = date.today().strftime(DATE_FORMAT)
         self.config.set("SYSTEM", "last_updated", today_str)
 
         self.save_config()
-        
-        # Logging manual modification
+
         action = "Updated" if is_update else "Added new"
-        self.log_manual_change(f"{action} medication: {person} - {pill} (Qty: {qty}, Daily: {daily}, Refills Left: {refills_left})")
+        self.log_manual_change(
+            f"{action} medication: {person} - {pill} (RX-#: {rx_num or '-'}, Qty: {qty}, Daily: {daily}, Refills Left: {refills_left})"
+        )
 
         self.update_titlebar()
         self.render_dashboard()
@@ -837,7 +851,6 @@ class MedTrackerApp:
         refills_val = self.get_selected_refills_value()
         refill_log_val = refills_val if refills_val else "0"
 
-        # Check if refills left is numeric to calculate values for the dialog
         if refills_val and self.is_valid_int(refills_val):
             current_refills = int(refills_val)
             new_refills = max(0, current_refills - 1)
@@ -849,10 +862,8 @@ class MedTrackerApp:
                 f"Choose NO if you have it set already to the refill count listed on the new bottle (Stays {current_refills})."
             )
 
-            # askyesnocancel returns: True for Yes, False for No, None for Cancel
             response = messagebox.askyesnocancel("Confirm Refill", confirm_msg)
 
-            # Abort execution if user clicks Cancel or closes the dialog box
             if response is None:
                 return
 
@@ -861,16 +872,13 @@ class MedTrackerApp:
                 self.entry_refills_left.insert(0, str(new_refills))
                 refill_log_val = str(new_refills)
         else:
-            # Fallback for OTC / ??? modes: simple Yes/No/Cancel confirmation
             confirm_msg = f"You are about to add {add_amount} pills as a refill ({current_total} -> {new_total}).\n\nProceed?"
             if not messagebox.askyesno("Confirm Refill", confirm_msg):
                 return
 
-        # Perform quantity update and saving only if not cancelled
         self.entry_quantity.delete(0, tk.END)
         self.entry_quantity.insert(0, str(new_total))
 
-        # Log to Refills-YEAR.txt and save config
         self.log_refill_action(person, pill, add_amount, refill_log_val)
         self.save_medication()
 
@@ -886,9 +894,9 @@ class MedTrackerApp:
 
         self.config.set(self.selected_section, "DefaultRefill", def_val)
         self.save_config()
-        
+
         self.log_manual_change(f"Set default refill for {self.selected_section} to {def_val}.")
-        
+
         self.render_dashboard()
         messagebox.showinfo("Saved", f"Default refill amount of {def_val} saved for {self.selected_section}.")
 
@@ -901,9 +909,9 @@ class MedTrackerApp:
             deleted_name = self.selected_section
             self.config.remove_section(self.selected_section)
             self.save_config()
-            
+
             self.log_manual_change(f"Deleted medication section: {deleted_name}")
-            
+
             self.render_dashboard()
             self.reset_form(keep_person=True)
 
@@ -913,7 +921,7 @@ class MedTrackerApp:
 
         show_days = self.include_days_left_var.get()
         med_strings = []
-        
+
         disp_person = censor_text(person) if self.censor_username_var.get() else person
 
         for m in needed_meds:
@@ -954,10 +962,12 @@ class MedTrackerApp:
             daily = int(self.config.get(section, "Daily", fallback="1"))
             def_refill = int(self.config.get(section, "DefaultRefill", fallback="0"))
             refills_left = self.config.get(section, "RefillsLeft", fallback="0").strip()
+            rx_num = self.config.get(section, "RxNumber", fallback="").strip()
             days_left = qty // daily if daily > 0 else 0
 
             people[person].append({
                 "pill": pill,
+                "rx_num": rx_num,
                 "qty": qty,
                 "daily": daily,
                 "days_left": days_left,
@@ -984,6 +994,7 @@ class MedTrackerApp:
             # Build Grid Headers based on settings visibility
             headers_map = [
                 ("Pill", self.show_pill_var.get()),
+                ("RX-#", self.show_rx_var.get()),
                 ("Days Remaining", self.show_days_remaining_var.get()),
                 ("Quantity Remaining", self.show_quantity_remaining_var.get()),
                 ("Taken Per Day", self.show_taken_per_day_var.get()),
@@ -1004,6 +1015,7 @@ class MedTrackerApp:
 
             for row_idx, med in enumerate(sorted_meds, start=1):
                 display_pill = censor_text(med["pill"]) if self.censor_medication_var.get() else med["pill"]
+                display_rx = med["rx_num"] if med["rx_num"] else "-"
 
                 is_low_stock = med["days_left"] <= 7
                 qty_fg = "red" if is_low_stock else "black"
@@ -1029,56 +1041,64 @@ class MedTrackerApp:
                     lbl_pill = ttk.Label(p_frame, text=display_pill, cursor="hand2")
                     lbl_pill.grid(row=row_idx, column=col_mapping[0], padx=6, pady=2, sticky="w")
                     lbl_pill.bind("<Button-1>", lambda e, p=person, m=med: self.select_medication(
-                        p, m["pill"], m["qty"], m["daily"], m["default_refill"], m["refills_left"]
+                        p, m["pill"], m["qty"], m["daily"], m["default_refill"], m["refills_left"], m["rx_num"]
                     ))
 
-                # Column 1: Days Remaining
+                # Column 1: RX-#
+                if self.show_rx_var.get():
+                    lbl_rx = ttk.Label(p_frame, text=display_rx, cursor="hand2")
+                    lbl_rx.grid(row=row_idx, column=col_mapping[1], padx=6, pady=2, sticky="w")
+                    lbl_rx.bind("<Button-1>", lambda e, p=person, m=med: self.select_medication(
+                        p, m["pill"], m["qty"], m["daily"], m["default_refill"], m["refills_left"], m["rx_num"]
+                    ))
+
+                # Column 2: Days Remaining
                 if self.show_days_remaining_var.get():
                     lbl_days = ttk.Label(p_frame, text=f"{med['days_left']} Days remaining", cursor="hand2")
-                    lbl_days.grid(row=row_idx, column=col_mapping[1], padx=6, pady=2, sticky="w")
+                    lbl_days.grid(row=row_idx, column=col_mapping[2], padx=6, pady=2, sticky="w")
                     lbl_days.bind("<Button-1>", lambda e, p=person, m=med: self.select_medication(
-                        p, m["pill"], m["qty"], m["daily"], m["default_refill"], m["refills_left"]
+                        p, m["pill"], m["qty"], m["daily"], m["default_refill"], m["refills_left"], m["rx_num"]
                     ))
 
-                # Column 2: Quantity Remaining
+                # Column 3: Quantity Remaining
                 if self.show_quantity_remaining_var.get():
                     lbl_qty = tk.Label(
-                        p_frame, 
-                        text=f"{med['qty']} pills", 
-                        fg=qty_fg, 
-                        font=qty_font, 
+                        p_frame,
+                        text=f"{med['qty']} pills",
+                        fg=qty_fg,
+                        font=qty_font,
                         cursor="hand2"
                     )
-                    lbl_qty.grid(row=row_idx, column=col_mapping[2], padx=6, pady=2, sticky="w")
+                    lbl_qty.grid(row=row_idx, column=col_mapping[3], padx=6, pady=2, sticky="w")
                     lbl_qty.bind("<Button-1>", lambda e, p=person, m=med: self.select_medication(
-                        p, m["pill"], m["qty"], m["daily"], m["default_refill"], m["refills_left"]
+                        p, m["pill"], m["qty"], m["daily"], m["default_refill"], m["refills_left"], m["rx_num"]
                     ))
 
-                # Column 3: Taken Per Day
+                # Column 4: Taken Per Day
                 if self.show_taken_per_day_var.get():
                     lbl_daily = ttk.Label(p_frame, text=f"{med['daily']} per day")
-                    lbl_daily.grid(row=row_idx, column=col_mapping[3], padx=6, pady=2, sticky="w")
+                    lbl_daily.grid(row=row_idx, column=col_mapping[4], padx=6, pady=2, sticky="w")
 
-                # Column 4: Refills Left
+                # Column 5: Refills Left
                 if self.show_refills_left_var.get():
                     lbl_refills = tk.Label(
-                        p_frame, 
+                        p_frame,
                         text=refill_text_str,
                         fg=refill_fg,
                         font=refill_font
                     )
-                    lbl_refills.grid(row=row_idx, column=col_mapping[4], padx=6, pady=2, sticky="w")
+                    lbl_refills.grid(row=row_idx, column=col_mapping[5], padx=6, pady=2, sticky="w")
 
                 if is_low_stock:
                     refill_needed.append(med)
 
             refill_names = [
-                censor_text(m["pill"]) if self.censor_medication_var.get() else m["pill"] 
+                censor_text(m["pill"]) if self.censor_medication_var.get() else m["pill"]
                 for m in refill_needed
             ]
             refill_text = f"[NEED REFILL ON: {', '.join(refill_names)}]" if refill_names else "[NEED REFILL ON: none]"
             alert_color = "red" if refill_names else "green"
-            
+
             refill_lbl = tk.Label(p_frame, text=refill_text, fg=alert_color, font=("Arial", 9, "bold"))
             refill_lbl.grid(row=len(sorted_meds) + 1, column=0, columnspan=max(1, active_col_index), pady=(8, 2), sticky="w")
 
@@ -1100,6 +1120,7 @@ class MedTrackerApp:
         self.save_settings()
         self.save_config()
         self.root.destroy()
+
 
 if __name__ == "__main__":
     root = tk.Tk()
