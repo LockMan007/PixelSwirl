@@ -1,3 +1,6 @@
+Version 0.3.5: (2027-january-01)<br>
+added RX# variable<br>
+<br>
 Version 0.3.4:<br>
 MAJOR data wipe bug fix<br>
 Version 0.3.3 had a major bug where if you saved a shortcut to python and pinned this app and launched it that way, it would delete all your medications.ini data and overwrite it with just the current date. I now modified it to have it use the "base folder" of the app so that it doesn't do this.<br>
