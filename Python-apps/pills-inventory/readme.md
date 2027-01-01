@@ -1,5 +1,5 @@
 Version 0.3.5: (2027-january-01)<br>
-added RX# variable<br>
+added RX# variable (and added the option to hide/remove it from view) <br>
 <br>
 Version 0.3.4:<br>
 MAJOR data wipe bug fix<br>
